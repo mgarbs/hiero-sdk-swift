@@ -108,14 +108,28 @@ jobs:
 
       - name: Prepare Hiero Solo
         id: solo
-        uses: hiero-ledger/hiero-solo-action@328bc84c3b00a990a151418144fd682a4eb76ea6 # v0.19.0
+        uses: hiero-ledger/hiero-solo-action@a1c5cce8445d50a9805da15d9e70be3c2f56d769 # v0.28.0
         with:
-          soloVersion: v0.65.1
+          soloVersion: v0.91.0
           installMirrorNode: true
           mirrorNodeVersion: v0.153.0
           hieroVersion: v0.73.0
           dualMode: true
-      
+          # Keep node1 on the port the integration tests use; the action's default is now 35211.
+          haproxyPort: 50211
+
+      # The action forwards node2's HAProxy to 36211, but the integration tests and the SDK's local endpoint
+      # mapping (Sources/Hiero/Client/ConsensusNetwork.swift) expect 51211.
+      - name: Forward Node 2 HAProxy to Port 51211
+        run: |
+          export FORWARD_LOG="${RUNNER_TEMP}/port-forward-51211.log"
+          kubectl port-forward svc/haproxy-node2-svc -n solo 51211:50211 > "${FORWARD_LOG}" 2>&1 &
+          export FORWARD_PID=$!
+          # Wait for kubectl itself to bind 51211 (a port held by another process must not pass), and fail fast if it exits.
+          # shellcheck disable=SC2016 # the inner shell expands the exported variables
+          timeout 30 bash -c 'until grep -q "Forwarding from 127.0.0.1:51211" "${FORWARD_LOG}"; do kill -0 "${FORWARD_PID}" || exit 1; sleep 1; done' \
+            || { cat "${FORWARD_LOG}"; exit 1; }
+
       - name: Run integration tests (HieroIntegrationTests)
         env:
           HIERO_PROFILE: ciIntegration
@@ -126,3 +140,14 @@ jobs:
           HIERO_CONSENSUS_NODE_ACCOUNT_IDS: 0.0.3,0.0.4
           HIERO_MIRROR_NODES: 127.0.0.1:5600
         run: swift test --filter HieroIntegrationTests
+
+      - name: Show Solo Diagnostics
+        if: failure() && steps.solo.outcome != 'skipped'
+        run: |
+          for log in "${RUNNER_TEMP}"/port-forward-*.log; do
+            [[ -f "${log}" ]] || continue
+            echo "::group::${log##*/}"
+            cat "${log}"
+            echo "::endgroup::"
+          done
+          kubectl get pods,svc -n solo || true
