@@ -2,7 +2,7 @@ name: Swift CI
 on:
   pull_request:
   push:
-    branches: ['main']
+    branches: ['main', 'probe/**']
 
 defaults:
   run:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   format:
     name: Format (lint)
-    runs-on: hiero-client-sdk-linux-large
+    runs-on: ubuntu-22.04
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a5ad31d6a139d249332a2605b85202e8c0b78450 # v2.19.1
@@ -55,15 +55,21 @@ jobs:
   test:
     name: Build and Test SDK
     strategy:
+      fail-fast: false
       matrix:
         swift: ["5.9", "5.10", "6.0", "6.1", "6.2"]
-    runs-on: hiero-client-sdk-linux-large
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a5ad31d6a139d249332a2605b85202e8c0b78450
         with:
           egress-policy: audit
+
+      - name: Free disk space (probe only)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
       - name: Setup Swift
         uses: SwiftyLab/setup-swift@38f54a76b70d989321de9dc7c840618c08cf56e9 # v1.14.0
