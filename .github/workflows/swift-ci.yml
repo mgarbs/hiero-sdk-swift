@@ -115,13 +115,11 @@ jobs:
       - name: Show and free port 8084 (probe only)
         run: |
           sudo ss -ltnp 'sport = :8084'
-          for pid in $(sudo ss -ltnpH 'sport = :8084' | grep -oP 'pid=\K[0-9]+' | sort -u); do
-            ps -o pid=,unit=,cmd= -p "${pid}" || true
-            unit="$(ps -o unit= -p "${pid}" | tr -d ' ')"
-            if [[ "${unit}" == *.service ]]; then sudo systemctl stop "${unit}"; else sudo kill "${pid}"; fi
-          done
+          sudo systemctl disable --now mono-xsp4.service || true
+          sudo fuser -k -KILL 8084/tcp || true
           sleep 2
-          sudo ss -ltnp 'sport = :8084'
+          if sudo ss -ltnH 'sport = :8084' | grep -q .; then sudo ss -ltnp 'sport = :8084'; exit 1; fi
+          echo "port 8084 is free"
 
       - name: Prepare Hiero Solo
         id: solo
